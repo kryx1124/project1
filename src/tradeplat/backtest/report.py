@@ -25,6 +25,7 @@ ROWS = [
     "cvar_5",
     "skew",
     "trades",
+    "open_trades",
     "win_rate",
     "profit_factor",
     "avg_win",
@@ -45,7 +46,7 @@ def _fmt(k: str, v: float | None) -> str:
         return "∞"
     if k in PCT:
         return f"{v:.2%}"
-    if k in {"trades", "max_drawdown_days"}:
+    if k in {"trades", "open_trades", "max_drawdown_days"}:
         return f"{v:,.0f}"
     if k in {"avg_win", "avg_loss", "costs"}:
         return f"${v:,.0f}"

@@ -22,7 +22,7 @@ from tradeplat.core import registry
 from tradeplat.core.clock import sessions as nyse_sessions
 from tradeplat.core.config import AppConfig, StrategySpecFull
 from tradeplat.core.engine import run_cycle
-from tradeplat.core.interfaces import Broker, DataView, Strategy
+from tradeplat.core.interfaces import DataView, Strategy
 from tradeplat.core.models import BarFrame, Fill, Order, RiskDecision
 from tradeplat.data.market import DataReport, MarketData
 from tradeplat.execution.sim_broker import SimBroker
@@ -43,10 +43,12 @@ class BacktestResult:
     cancelled: list[tuple[Order, str]]
     metrics: dict[str, float] = field(default_factory=dict)
     data_report: DataReport | None = None
+    final_marks: dict[str, float] = field(default_factory=dict)
 
     @property
     def trades(self) -> list[Trade]:
-        return round_trips(self.fills, pd.DatetimeIndex(self.equity.index))
+        idx = pd.DatetimeIndex(self.equity.index)
+        return round_trips(self.fills, idx, self.final_marks, idx[-1] if len(idx) else None)
 
 
 def build_strategy(spec: StrategySpecFull) -> Strategy:
@@ -100,16 +102,10 @@ def run_backtest(
     sod_equity = wk_equity = cfg.backtest.initial_cash
     prev_day: pd.Timestamp | None = None
     orders_today = 0  # daily strategies trade once per session, so this is always 0 at decision time
-    queue: list[tuple[int, list[Order]]] = []  # (sessions to wait, orders) for delay stress tests
 
     for day in run_days:
         # 1) fills at today's open
         broker.fill_pending(day, bars)
-        # (orders held back for the execution-delay stress test are released here)
-        ready = [o for wait, os_ in queue if wait <= 0 for o in os_]
-        queue = [(w - 1, os_) for w, os_ in queue if w > 0]
-        for o in ready:
-            broker.submit_order(o)
 
         # 2) mark to market at today's close
         for s, df in bars.items():
@@ -125,13 +121,16 @@ def run_backtest(
         exposure[day] = acct.market_value(last_close) / eq if eq > 0 else 0.0
 
         # 3) decide at today's close
-        view = DataView(bars, day, acct.weights(last_close), sess)
+        # Execution-delay stress: decide on data that is `extra_delay_bars` sessions old, so a
+        # signal from the close of t is filled at the open of t+1+delay (no peeking either way).
+        asof = day if extra_delay_bars == 0 else sess[max(0, int(sess.searchsorted(day)) - extra_delay_bars)]
+        view = DataView(bars, asof, acct.weights(last_close), sess)
         # Risk uses the same equity baseline that will be live tomorrow: today's start.
         res = run_cycle(
             view,
             strategies,
             risk,
-            _DelayBroker(broker, queue, extra_delay_bars),
+            broker,
             cfg,
             sod_equity,
             wk_equity,
@@ -156,28 +155,9 @@ def run_backtest(
         rejected=rejected,
         cancelled=broker.cancelled,
         data_report=report,
+        final_marks=dict(last_close),
     )
-    result.metrics = metrics.compute(eq_s, broker.fills, result.exposure, bench, pd.DatetimeIndex(eq_s.index))
+    result.metrics = metrics.compute(
+        eq_s, broker.fills, result.exposure, bench, pd.DatetimeIndex(eq_s.index), marks=dict(last_close)
+    )
     return result
-
-
-class _DelayBroker(Broker):
-    """Wraps the sim broker so orders can be held back N extra sessions (stress test)."""
-
-    def __init__(self, broker: SimBroker, queue: list, delay: int):
-        self._b, self._q, self._d = broker, queue, delay
-
-    def get_account(self):  # type: ignore[no-untyped-def]
-        return self._b.get_account()
-
-    def submit_order(self, order: Order) -> str:
-        if self._d <= 0:
-            return self._b.submit_order(order)
-        self._q.append((self._d - 1, [order]))
-        return order.client_order_id
-
-    def cancel_all_orders(self) -> int:
-        return self._b.cancel_all_orders()
-
-    def open_orders(self) -> list[Order]:
-        return self._b.open_orders()

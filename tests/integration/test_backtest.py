@@ -89,12 +89,26 @@ def test_risk_caps_are_enforced_in_backtests(cfg):
     assert r2.exposure.mean() > 0.95
 
 
-def test_execution_delay_stress_moves_fills(cfg):
-    spec = [StrategySpecFull(name="buy_and_hold")]
-    r0 = run_backtest(cfg, spec, date(2012, 1, 3), date(2012, 2, 28), apply_risk=False)
-    r1 = run_backtest(cfg, spec, date(2012, 1, 3), date(2012, 2, 28), apply_risk=False, extra_delay_bars=1)
-    assert pd.Timestamp(r1.fills[0].filled_at) == pd.Timestamp("2012-01-05")
-    assert pd.Timestamp(r0.fills[0].filled_at) == pd.Timestamp("2012-01-04")
+def test_execution_delay_stress_uses_older_signal(cfg):
+    from tradeplat.core.clock import sessions
+
+    SEEN.clear()
+    run_backtest(cfg, [StrategySpecFull(name="_spy_probe")], date(2012, 3, 1), date(2012, 3, 30), apply_risk=False)
+    base = list(SEEN)
+    SEEN.clear()
+    run_backtest(
+        cfg,
+        [StrategySpecFull(name="_spy_probe")],
+        date(2012, 3, 1),
+        date(2012, 3, 30),
+        apply_risk=False,
+        extra_delay_bars=1,
+    )
+    delayed = list(SEEN)
+    s = sessions("2012-02-01", "2012-03-30")
+    assert len(base) == len(delayed)
+    for (a, _), (b, last) in zip(base, delayed, strict=True):
+        assert b == s[s.searchsorted(a) - 1] and last <= b
 
 
 @pytest.mark.parametrize(

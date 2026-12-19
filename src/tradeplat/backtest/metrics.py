@@ -23,13 +23,20 @@ class Trade:
     pnl: float
     cost: float  # capital deployed (sum of buy notional)
     bars_held: int
+    open: bool = False  # still held at the end; P&L marked to the last close
 
     @property
     def ret(self) -> float:
         return self.pnl / self.cost if self.cost else 0.0
 
 
-def round_trips(fills: list[Fill], sessions: pd.DatetimeIndex | None = None) -> list[Trade]:
+def round_trips(
+    fills: list[Fill],
+    sessions: pd.DatetimeIndex | None = None,
+    marks: dict[str, float] | None = None,
+    mark_date: pd.Timestamp | None = None,
+) -> list[Trade]:
+    """Closed round trips, plus (if ``marks`` is given) still-open positions marked to market."""
     open_: dict[str, dict] = {}
     out: list[Trade] = []
     for f in sorted(fills, key=lambda x: x.filled_at):
@@ -46,6 +53,16 @@ def round_trips(fills: list[Fill], sessions: pd.DatetimeIndex | None = None) -> 
             held = int(((sessions >= start) & (sessions <= end)).sum()) if sessions is not None else (end - start).days
             out.append(Trade(f.symbol, start, end, st["cash"], st["cost"], held))
             st["qty"] = 0.0
+    if marks is not None and mark_date is not None:
+        for sym, st in open_.items():
+            if abs(st["qty"]) > 1e-9 and sym in marks:
+                start = pd.Timestamp(st["start"])
+                held = (
+                    int(((sessions >= start) & (sessions <= mark_date)).sum())
+                    if sessions is not None
+                    else (mark_date - start).days
+                )
+                out.append(Trade(sym, start, mark_date, st["cash"] + st["qty"] * marks[sym], st["cost"], held, True))
     return out
 
 
@@ -64,6 +81,7 @@ def compute(
     exposure: pd.Series | None = None,
     benchmark: pd.Series | None = None,
     sessions: pd.DatetimeIndex | None = None,
+    marks: dict[str, float] | None = None,
 ) -> dict[str, float]:
     eq = equity.dropna()
     if len(eq) < 2:
@@ -77,7 +95,7 @@ def compute(
     downside = rets[rets < 0]
     dvol = float(np.sqrt((downside**2).mean()) * math.sqrt(TRADING_DAYS)) if len(downside) else 0.0
     mdd, dd_len = _max_dd(eq)
-    trades = round_trips(fills, sessions)
+    trades = round_trips(fills, sessions, marks, eq.index[-1] if marks is not None else None)
     wins = [t for t in trades if t.pnl > 0]
     losses = [t for t in trades if t.pnl <= 0]
     gross_win = sum(t.pnl for t in wins)
@@ -98,6 +116,7 @@ def compute(
         "cvar_5": float(rets[rets <= q5].mean()) if len(rets) else 0.0,
         "skew": float(rets.skew()) if len(rets) > 2 else 0.0,
         "trades": float(len(trades)),
+        "open_trades": float(sum(t.open for t in trades)),
         "win_rate": len(wins) / len(trades) if trades else 0.0,
         "profit_factor": gross_win / gross_loss if gross_loss > 0 else (math.inf if gross_win > 0 else 0.0),
         "avg_win": gross_win / len(wins) if wins else 0.0,

@@ -6,6 +6,8 @@ after ``max_hold`` sessions.
 
 from __future__ import annotations
 
+import numpy as np
+
 from tradeplat.core.interfaces import DataView, Strategy
 from tradeplat.core.models import Horizon, StrategyMeta, TargetWeights
 from tradeplat.core.registry import register_strategy
@@ -21,6 +23,8 @@ class ConsecutiveDownDays(Strategy):
         universe=("SPY", "QQQ", "IWM", "DIA"),
     )
     defaults = {"n_down": 3, "max_hold": 5}
+    param_grid = {"n_down": [2, 3, 4], "max_hold": [3, 5, 10]}
+    cross_markets = [["EFA", "EEM"], ["XLK", "XLF", "XLE"]]
 
     @property
     def warmup_bars(self) -> int:
@@ -33,20 +37,21 @@ class ConsecutiveDownDays(Strategy):
         for s in self.universe:
             if not data.has(s, self.warmup_bars):
                 continue
-            c = data.close(s, n + max_hold + 2)
-            down = (c.diff() < 0).astype(int)
-            run = down.groupby((down == 0).cumsum()).cumsum()  # length of current down streak
-            # Days since the most recent entry signal (streak hit n), within max_hold.
-            signal_days = [i for i in range(len(c)) if run.iloc[i] >= n]
-            if not signal_days:
+            c = data.close_array(s, n + max_hold + 2)
+            down = np.diff(c) < 0
+            # streak[i] = consecutive down closes ending at close i+1
+            streak = np.zeros(len(down), dtype=int)
+            run = 0
+            for i, d in enumerate(down):
+                run = run + 1 if d else 0
+                streak[i] = run
+            hits = np.flatnonzero(streak >= n)
+            if not len(hits):
                 continue
-            last_sig = signal_days[-1]
-            held_for = len(c) - 1 - last_sig
-            if held_for == 0:
-                out[s] = slice_
-                continue
-            after = c.iloc[last_sig:]
-            up_since = bool((after.diff().iloc[1:] > 0).any())
-            if not up_since and held_for < max_hold:
+            last_sig = hits[-1]
+            held_for = len(down) - 1 - last_sig
+            up_since = bool((~down[last_sig + 1 :]).any()) if held_for > 0 else False
+            # An "up" day here means not down: a flat close also ends the trade.
+            if held_for == 0 or (not up_since and held_for < max_hold):
                 out[s] = slice_
         return out

@@ -11,8 +11,8 @@ YAML: data providers, strategies, risk rules, slippage/commission models, broker
 
 | Phase | Scope | Status |
 |---|---|---|
-| 1a | Core, data layer, backtester, strategies 1/12/19/44/45, SPY + 60/40 benchmarks | **done (this PR)** |
-| 1b | Validation engine (walk-forward, purged CV, deflated Sharpe, Monte Carlo, stress, lockbox, scorecards) | next |
+| 1a | Core, data layer, backtester, strategies 1/12/19/44/45, SPY + 60/40 benchmarks | done |
+| 1b | Validation engine (walk-forward, purged CV, deflated Sharpe, Monte Carlo, stress, lockbox, scorecards) | **done** |
 | 2 | Regime engine (historical tags, simulators, scenarios) + full metrics report | |
 | 3 | Remaining free-data stock/ETF strategies + original hypotheses; paid-data proposal | |
 | 4 | Options backtesting + options strategies (needs paid chain data, ask first) | |
@@ -41,6 +41,36 @@ tp backtest rsi2_pullback --period validation   # 2015-2020
 tp backtest ma_crossover --param fast=20 --param slow=100
 tp backtest sixty_forty --no-risk               # research view without the 5% cap
 ```
+
+## Validating a strategy (the scorecard)
+
+```powershell
+uv run tp validate rsi2_pullback        # full protocol, about 1-2 minutes per strategy
+uv run tp validate all                  # every strategy; summary in reports\scorecards\SUMMARY.md
+uv run tp validate ma_crossover --open-lockbox   # ONLY after a PASS: runs 2021+ once, forever
+```
+
+| # | Step | Passes when |
+|---|---|---|
+| 1 | Three-way split | info: IS 2000-14, validation 2015-20, lockbox 2021+ |
+| 2 | Walk-forward, rolling + anchored (5y train / 1y test) | stitched out-of-sample Sharpe > 0 and >= 50% of in-sample |
+| 3 | Purged + embargoed 5-fold CV | mean test-fold Sharpe > 0 and >= 50% of train |
+| 4 | Parameter stability heatmap | neighbours of the best setting keep >= 70% of its Sharpe (plateau, not spike) |
+| 5 | Deflated Sharpe ratio | >= 0.95 after counting every variant ever tried (trial registry) |
+| 6 | Cross-market | positive Sharpe on >= half of the alternative markets |
+| 7 | Monte Carlo (bootstrap + reshuffle trades) | 5th-percentile total return > 0 |
+| 8 | Stress: 2x costs, +1 bar delay | still profitable under both |
+| 9 | Gates | >= 100 trades and validation Sharpe >= 50% of in-sample |
+| 10 | Paper trading | pending: 60 days (Phase 5) |
+
+Every variant run is logged in the trial registry (SQLite). The lockbox can be opened once per
+strategy *version*; any change to the strategy's code, params or universe makes a new version.
+All thresholds live under `validation:` in the config; grids and alternative markets come from each
+strategy's `param_grid` / `cross_markets` and can be overridden there too. Add your own step with
+`@register_validation_step`.
+
+Note: with the 5%-per-ticker cap the strategies hold mostly cash, so returns look small; Sharpe-based
+checks are largely unaffected. Use `--no-risk` for a research view without the caps.
 
 Each backtest writes `reports/<strategy>_<dates>_<time>/` with `summary.md`, `equity.png`,
 `trades.csv`, `fills.csv`, `risk_rejections.csv`, `equity.csv` and `summary.json`.
@@ -131,6 +161,6 @@ long-only, no margin. `long_only` and `no_margin` are always enforced unless `ex
 ## Development
 
 ```bash
-pytest          # 88 tests: risk rules (incl. property tests), fills, metrics, look-ahead, data, strategies
+pytest          # 103 tests: risk rules (incl. property tests), fills, metrics, look-ahead, data, strategies, validation
 ruff check src tests && ruff format --check src tests && mypy src
 ```
