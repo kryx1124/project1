@@ -46,16 +46,14 @@ class TiingoData(DataProvider):
             if not rows:
                 out[sym] = empty_bars()
                 continue
-            df = pd.DataFrame(rows)
-            df = df.set_index(pd.to_datetime(df["date"], utc=True).dt.tz_localize(None))
-            df = df.rename(
-                columns={
-                    "adjOpen": "open",
-                    "adjHigh": "high",
-                    "adjLow": "low",
-                    "adjClose": "close",
-                    "adjVolume": "volume",
-                }
-            )
-            out[sym] = clean_daily(df[["open", "high", "low", "close", "volume"]], sym)
+            raw = pd.DataFrame(rows)
+            # Tiingo returns raw (open, close, ...) AND adjusted (adjOpen, adjClose, ...) columns.
+            # Use only the adjusted ones; renaming in place would create duplicate column names.
+            adj = {"adjOpen": "open", "adjHigh": "high", "adjLow": "low", "adjClose": "close", "adjVolume": "volume"}
+            missing = set(adj) - set(raw.columns)
+            if missing:
+                raise DataError(f"tiingo: {sym} response missing {sorted(missing)}")
+            df = raw[list(adj)].rename(columns=adj)
+            df.index = pd.to_datetime(raw["date"], utc=True).dt.tz_localize(None)
+            out[sym] = clean_daily(df, sym)
         return out

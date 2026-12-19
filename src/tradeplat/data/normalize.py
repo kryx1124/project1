@@ -29,6 +29,9 @@ def clean_daily(df: pd.DataFrame, symbol: str) -> pd.DataFrame:
     if df is None or df.empty:
         return empty_bars()
     df = df.rename(columns=str.lower)
+    dupes = df.columns[df.columns.duplicated()].tolist()
+    if dupes:
+        raise DataError(f"{symbol}: duplicate columns {dupes} from provider")
     if "volume" not in df.columns:
         df["volume"] = 0.0
     missing = set(BAR_COLUMNS) - set(df.columns)
