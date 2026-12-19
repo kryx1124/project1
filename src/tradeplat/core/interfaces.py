@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, ClassVar
 
+import numpy as np
 import pandas as pd
 
 from tradeplat.core.models import (
@@ -109,6 +110,17 @@ class DataView:
     def close(self, symbol: str, lookback: int | None = None) -> pd.Series:
         return self.bars(symbol, lookback)["close"]
 
+    def close_array(self, symbol: str, lookback: int | None = None) -> np.ndarray:
+        """Closes as a read-only numpy array (fast path for indicator math)."""
+        df = self._bars.get(symbol)
+        if df is None:
+            return np.empty(0)
+        arr = df["close"].to_numpy()
+        arr = arr if lookback is None else arr[-lookback:]
+        out = arr.view()
+        out.flags.writeable = False
+        return out
+
     def closes(self, lookback: int | None = None) -> pd.DataFrame:
         return pd.DataFrame({s: self.close(s, lookback) for s in self._bars})
 
@@ -135,6 +147,10 @@ class Strategy(ABC):
     name: ClassVar[str] = "unnamed"
     meta: ClassVar[StrategyMeta]
     defaults: ClassVar[dict[str, Any]] = {}
+    #: Values to try in walk-forward / CV / stability tests (validation engine).
+    param_grid: ClassVar[dict[str, list[Any]]] = {}
+    #: Other universes to test on (cross-market out-of-sample check).
+    cross_markets: ClassVar[list[list[str]]] = []
 
     def __init__(self, universe: Sequence[str] | None = None, **params: Any) -> None:
         unknown = set(params) - set(self.defaults)

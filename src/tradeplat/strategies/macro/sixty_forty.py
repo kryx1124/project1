@@ -13,6 +13,8 @@ class SixtyForty(Strategy):
         id="44", title="60/40 benchmark", family="macro", horizon=Horizon.POSITION, universe=("SPY", "AGG")
     )
     defaults = {"stock_weight": 0.6}
+    param_grid = {"stock_weight": [0.4, 0.5, 0.6, 0.7, 0.8]}
+    cross_markets = [["EFA", "AGG"], ["QQQ", "TLT"]]
 
     def target_weights(self, data: DataView) -> TargetWeights | None:
         stock, bond = self.universe[0], self.universe[1]

@@ -106,6 +106,44 @@ class BacktestConfig(_Strict):
         return self
 
 
+class ValidationConfig(_Strict):
+    """Section 6 protocol settings. Gates are the owner's rules; change with care."""
+
+    wf_train_years: int = Field(5, ge=1)
+    wf_test_years: int = Field(1, ge=1)
+    cv_folds: int = Field(5, ge=2)
+    purge_days: int = Field(10, ge=0)  # drop this many sessions either side of each test fold
+    embargo_pct: float = Field(1.0, ge=0)  # and this % of sessions after it
+    plateau_ratio: float = Field(0.7, gt=0, le=1)  # neighbours must keep >= 70% of the best Sharpe
+    dsr_min: float = Field(0.95, gt=0, lt=1)
+    mc_runs: int = Field(1000, ge=100)
+    stress_cost_multiplier: float = Field(2.0, ge=1)
+    stress_delay_bars: int = Field(1, ge=1)
+    min_trades: int = Field(100, ge=0)
+    # Per-horizon overrides (I intraday / S swing / P position). Slow monthly strategies trade rarely.
+    min_trades_by_horizon: dict[str, int] = Field(default_factory=lambda: {"P": 60})
+    min_oos_is_sharpe_ratio: float = Field(0.5, ge=0)
+    wf_min_efficiency: float = Field(0.5, ge=0)
+    paper_days: int = Field(60, ge=0)
+    cross_market_min_pass_pct: float = Field(50.0, ge=0, le=100)
+    grids: dict[str, dict[str, list[Any]]] = Field(default_factory=dict)  # override param_grid
+    cross_markets: dict[str, list[list[str]]] = Field(default_factory=dict)  # override cross_markets
+    steps: list[str] = Field(
+        default_factory=lambda: [
+            "splits",
+            "walk_forward",
+            "purged_cv",
+            "param_stability",
+            "deflated_sharpe",
+            "cross_market",
+            "monte_carlo",
+            "stress",
+            "gates",
+            "paper",
+        ]
+    )
+
+
 class ScheduleConfig(_Strict):
     # Daily strategies decide after the close and trade at the next open.
     run_at: str = "16:15"  # America/New_York
@@ -141,6 +179,7 @@ class AppConfig(_Strict):
     risk: list[PluginSpec] = Field(default_factory=list)
     execution: ExecutionConfig = ExecutionConfig()
     backtest: BacktestConfig = BacktestConfig()
+    validation: ValidationConfig = ValidationConfig()
     schedule: ScheduleConfig = ScheduleConfig()
     alerts: AlertsConfig = AlertsConfig()
     storage: StorageConfig = StorageConfig()

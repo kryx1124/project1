@@ -74,7 +74,7 @@ class SimBroker(Broker):
             df = bars.get(o.symbol)
             if df is None or bar_start not in df.index:
                 self.cancelled.append((o, "no bar to fill at"))
-                log.warning("sim_cancel_no_bar", symbol=o.symbol, at=str(bar_start))
+                log.info("sim_cancel_no_bar", symbol=o.symbol, at=str(bar_start))
                 continue
             row = df.loc[bar_start]
             price = self.slippage.apply(float(row["open"]), o.side, o.qty, float(row["volume"]))

@@ -49,6 +49,26 @@ backtest:
   benchmarks: [buy_and_hold, sixty_forty]
   output_dir: reports
 
+validation:                      # Section 6 protocol (tp validate). Defaults shown.
+  wf_train_years: 5
+  wf_test_years: 1
+  cv_folds: 5
+  purge_days: 10
+  embargo_pct: 1.0
+  plateau_ratio: 0.7
+  dsr_min: 0.95
+  mc_runs: 1000
+  stress_cost_multiplier: 2.0
+  stress_delay_bars: 1
+  min_trades: 100
+  min_trades_by_horizon: {P: 60}  # monthly/position strategies trade rarely (owner's rule)
+  min_oos_is_sharpe_ratio: 0.5
+  wf_min_efficiency: 0.5
+  paper_days: 60
+  cross_market_min_pass_pct: 50
+  grids: {}                      # e.g. {rsi2_pullback: {entry: [5, 10, 15], exit: [60, 70, 80]}}
+  cross_markets: {}              # e.g. {rsi2_pullback: [[EFA], [EEM]]}
+
 schedule:
   run_at: "16:15"                # America/New_York, after the close
 

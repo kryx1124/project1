@@ -19,7 +19,7 @@ boilerplate; the priority is that everything is a swappable plug-in driven by YA
   Benchmarks run without risk limits.
 - Validation splits: IS 2000-2014, validation 2015-2020, lockbox 2021+ (opened once by the
   validation engine; `tp backtest` refuses it). Gates: OOS Sharpe >= 50% of IS Sharpe,
-  >= 100 trades, 60 paper days before live.
+  >= 100 trades (60 for [P] position strategies, owner decision 2026-12-19), 60 paper days before live.
 
 ## Conventions
 - Daily bars: DataFrame indexed by tz-naive session date, columns open/high/low/close/volume, adjusted.
@@ -28,9 +28,14 @@ boilerplate; the priority is that everything is a swappable plug-in driven by YA
 - Strategies return target weights (or None = no change). They never size or place orders.
 - The broker is only called from `core/engine.run_cycle` after `RiskManager.review`.
 - Fail safe: raise `DataError`/`ConfigError`/etc. rather than fill or guess.
+- A validation step that crashes is scored FAIL, never PASS. Data/config errors abort the run.
+- Strategy speed matters (called ~5,000x per backtest): prefer `DataView.close_array` + numpy.
 - Tests: `pytest`; lint: `ruff check`, `ruff format`, `mypy src`. CI in `.github/workflows/ci.yml`.
 
 ## Status
 - Phase 1a done: core, data layer (tiingo, yfinance, alpaca, fred, cboe, csv, synthetic), cache,
   proxies, backtester, metrics/report, strategies 1, 12, 19, 44, 45 + buy_and_hold benchmark.
-- Next: Phase 1b validation engine. Ken French + EDGAR providers come with Phases 2/3.
+- Phase 1b done: `tradeplat.validation` (trial registry + lockbox in SQLite, steps as plug-ins,
+  scorecards in reports/scorecards). Grid runs cover IS+validation once per combo; walk-forward and
+  CV slice those daily returns. Built-in strategies use numpy indicators for speed (~5s per 21y run).
+- Next: Phase 2 regime engine + full metrics report. Ken French + EDGAR providers come with Phases 2/3.

@@ -20,7 +20,7 @@ from tradeplat.core.errors import ConfigError
 
 T = TypeVar("T")
 
-KINDS = ("data", "strategy", "risk", "broker", "notifier", "slippage", "commission")
+KINDS = ("data", "strategy", "risk", "broker", "notifier", "slippage", "commission", "validation")
 _REGISTRY: dict[str, dict[str, type]] = {k: {} for k in KINDS}
 
 BUILTIN_MODULES = [
@@ -42,6 +42,7 @@ BUILTIN_MODULES = [
     "tradeplat.execution.sim_broker",
     "tradeplat.monitoring.notifiers.console",
     "tradeplat.monitoring.notifiers.discord",
+    "tradeplat.validation.steps",
 ]
 
 
@@ -84,6 +85,10 @@ def register_slippage(name: str) -> Callable[[type[T]], type[T]]:
 
 def register_commission(name: str) -> Callable[[type[T]], type[T]]:
     return _register("commission", name)
+
+
+def register_validation_step(name: str) -> Callable[[type[T]], type[T]]:
+    return _register("validation", name)
 
 
 def load_plugins(extra_modules: list[str] | None = None) -> None:

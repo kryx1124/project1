@@ -153,6 +153,45 @@ def cmd_backtest(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_validate(args: argparse.Namespace) -> int:
+    from tradeplat.validation.engine import make_context, open_lockbox, validate, write_scorecard
+
+    cfg = _load(args)
+    if args.demo:
+        from tradeplat.core.config import PluginSpec
+
+        cfg.data.providers["equity_daily"] = [PluginSpec(name="synthetic")]
+        cfg.data.cache = False
+        cfg.storage.url = "sqlite:///data/demo.db"
+    names = (
+        [n for n in registry.available()["strategy"] if registry.get("strategy", n).meta.family != "test"]  # type: ignore[attr-defined]
+        if args.strategy == "all"
+        else [args.strategy]
+    )
+    params = _parse_params(args.param)
+    rc = 0
+    for name in names:
+        spec = StrategySpecFull(name=name, params=params if args.strategy != "all" else {})
+        ctx = make_context(cfg, spec, apply_risk=not args.no_risk)
+        print(f"\nValidating {name} (version {ctx.version}) ...", flush=True)
+        sc = validate(ctx, progress=lambda m: print(m, flush=True))
+        if args.open_lockbox:
+            try:
+                res = open_lockbox(ctx, sc)
+                m = res["metrics"]
+                print(
+                    f"  LOCKBOX {res['start']}..{res['end']}: "
+                    f"Sharpe {m.get('sharpe', 0):.2f}, CAGR {m.get('cagr', 0):.2%}"
+                )
+            except TradePlatError as e:
+                print(f"  lockbox: {e}")
+        path = write_scorecard(sc, ctx.out_dir)
+        print(f"  VERDICT {sc.verdict}  ->  {path}")
+        rc = rc or (0 if sc.verdict == "PASS" else 3)
+    print(f"\nSummary: {Path(cfg.backtest.output_dir) / 'scorecards' / 'SUMMARY.md'}")
+    return 0 if args.strategy == "all" else rc
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="tp", description="Personal trading research & execution platform")
     p.add_argument("--config", default=DEFAULT_CONFIG, help=f"YAML config (default {DEFAULT_CONFIG})")
@@ -186,6 +225,14 @@ def build_parser() -> argparse.ArgumentParser:
     b.add_argument("--no-risk", action="store_true", help="skip risk rules (research only)")
     b.add_argument("--demo", action="store_true", help="use synthetic data (no API keys needed)")
     b.set_defaults(fn=cmd_backtest)
+
+    v = sub.add_parser("validate", help="run the full validation protocol and write a scorecard")
+    v.add_argument("strategy", help="strategy name, or 'all'")
+    v.add_argument("--param", action="append", help="override a param: --param entry=5")
+    v.add_argument("--no-risk", action="store_true", help="skip risk rules (research only)")
+    v.add_argument("--open-lockbox", action="store_true", help="after a PASS, run the 2021+ lockbox ONCE")
+    v.add_argument("--demo", action="store_true", help="use synthetic data (no API keys needed)")
+    v.set_defaults(fn=cmd_validate)
     return p
 
 

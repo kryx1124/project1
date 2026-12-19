@@ -20,6 +20,8 @@ class FaberGTAA(Strategy):
         universe=("VTI", "EFA", "IEF", "VNQ", "DBC"),
     )
     defaults = {"months": 10}
+    param_grid = {"months": [6, 8, 10, 12]}
+    cross_markets = [["SPY", "EFA", "TLT", "VNQ", "GLD"]]
 
     @property
     def warmup_bars(self) -> int:
