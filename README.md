@@ -60,7 +60,7 @@ uv run tp validate ma_crossover --open-lockbox   # ONLY after a PASS: runs 2021+
 | 6 | Cross-market | positive Sharpe on >= half of the alternative markets |
 | 7 | Monte Carlo (bootstrap + reshuffle trades) | 5th-percentile total return > 0 |
 | 8 | Stress: 2x costs, +1 bar delay | still profitable under both |
-| 9 | Gates | >= 100 trades and validation Sharpe >= 50% of in-sample |
+| 9 | Gates | >= 100 trades (60 for monthly/position [P] strategies) and validation Sharpe >= 50% of in-sample |
 | 10 | Paper trading | pending: 60 days (Phase 5) |
 
 Every variant run is logged in the trial registry (SQLite). The lockbox can be opened once per

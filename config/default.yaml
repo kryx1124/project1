@@ -61,6 +61,7 @@ validation:                      # Section 6 protocol (tp validate). Defaults sh
   stress_cost_multiplier: 2.0
   stress_delay_bars: 1
   min_trades: 100
+  min_trades_by_horizon: {P: 60}  # monthly/position strategies trade rarely (owner's rule)
   min_oos_is_sharpe_ratio: 0.5
   wf_min_efficiency: 0.5
   paper_days: 60

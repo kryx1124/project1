@@ -147,3 +147,13 @@ def test_cli_backtest_refuses_lockbox_dates(capsys):
 
     assert main(["backtest", "buy_and_hold", "--start", "2019-01-01", "--end", "2022-01-01"]) == 1
     assert "lockbox" in capsys.readouterr().err
+
+
+def test_trade_minimum_depends_on_horizon(vcfg, tmp_path):
+    vcfg.validation.steps = ["gates"]
+    vcfg.validation.min_trades = 10_000
+    vcfg.validation.min_trades_by_horizon = {"P": 0}
+    p = validate(make_context(vcfg, StrategySpecFull(name="faber_gtaa"), out_root=tmp_path))
+    assert "needs >= 0 for [P]" in p.steps[0].reason
+    s = validate(make_context(vcfg, StrategySpecFull(name="rsi2_pullback"), out_root=tmp_path))
+    assert "needs >= 10000 for [S]" in s.steps[0].reason and s.verdict == "FAIL"

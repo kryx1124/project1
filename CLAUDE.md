@@ -19,7 +19,7 @@ boilerplate; the priority is that everything is a swappable plug-in driven by YA
   Benchmarks run without risk limits.
 - Validation splits: IS 2000-2014, validation 2015-2020, lockbox 2021+ (opened once by the
   validation engine; `tp backtest` refuses it). Gates: OOS Sharpe >= 50% of IS Sharpe,
-  >= 100 trades, 60 paper days before live.
+  >= 100 trades (60 for [P] position strategies, owner decision 2026-12-19), 60 paper days before live.
 
 ## Conventions
 - Daily bars: DataFrame indexed by tz-naive session date, columns open/high/low/close/volume, adjusted.

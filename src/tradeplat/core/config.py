@@ -120,6 +120,8 @@ class ValidationConfig(_Strict):
     stress_cost_multiplier: float = Field(2.0, ge=1)
     stress_delay_bars: int = Field(1, ge=1)
     min_trades: int = Field(100, ge=0)
+    # Per-horizon overrides (I intraday / S swing / P position). Slow monthly strategies trade rarely.
+    min_trades_by_horizon: dict[str, int] = Field(default_factory=lambda: {"P": 60})
     min_oos_is_sharpe_ratio: float = Field(0.5, ge=0)
     wf_min_efficiency: float = Field(0.5, ge=0)
     paper_days: int = Field(60, ge=0)

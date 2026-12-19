@@ -341,11 +341,14 @@ class Gates(ValidationStep):
         oos_s = ctx.run(ctx.oos_start, ctx.oos_end, kind="validation").metrics.get("sharpe", 0.0)
         trades = int(full.metrics.get("trades", 0))
         ratio = oos_s / is_s if is_s > 0 else float("nan")
-        ok_trades = trades >= v.min_trades
+        horizon = str(ctx.strategy_cls.meta.horizon)  # type: ignore[attr-defined]
+        min_trades = v.min_trades_by_horizon.get(horizon, v.min_trades)
+        ok_trades = trades >= min_trades
         ok_ratio = is_s > 0 and oos_s > 0 and ratio >= v.min_oos_is_sharpe_ratio
         return self.result(
             Status.PASS if ok_trades and ok_ratio else Status.FAIL,
-            f"{trades} trades {ctx.is_start.year}-{ctx.oos_end.year} (needs >= {v.min_trades}); "
+            f"{trades} trades {ctx.is_start.year}-{ctx.oos_end.year} (needs >= {min_trades} for [{horizon}] "
+            "strategies); "
             f"validation/IS Sharpe {_f(oos_s)}/{_f(is_s)} = {_f(ratio)} (needs >= {v.min_oos_is_sharpe_ratio})",
             trades=trades,
             oos_is_ratio=ratio,
