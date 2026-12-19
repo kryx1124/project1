@@ -1,0 +1,60 @@
+# Main config. Behaviour lives here; secrets live only in .env.
+# Every `name:` below is a plug-in. `tp plugins` lists what's available.
+mode: paper                      # paper | live (live also needs separate keys + --i-understand-live)
+
+# Your own plug-in modules (strategies, rules, providers) to import at startup:
+plugins: []
+etf_file: universes/etfs.txt     # symbols treated as ETFs by risk rules
+
+data:
+  providers:                     # dataset -> provider chain (first that returns data wins)
+    equity_daily: [tiingo, yfinance]
+    vix: [cboe]
+    macro: [fred]
+  cache: true
+  max_missing_pct: 0.5           # refuse to run if more sessions than this are missing
+  # proxies: {AGG: VBMFX}        # override ETF->older-fund splices; {} disables
+
+strategies:                      # what paper trading would run (Phase 5); backtests take one on the CLI
+  - name: rsi2_pullback
+    allocation: 1.0
+    params: {entry: 10, exit: 70}
+
+portfolio:
+  min_trade_pct: 1.0             # skip rebalances smaller than 1% of equity
+  fractional_shares: false
+
+risk:                            # applied in order to every order, in backtests too
+  - max_position_pct: {limit: 5}          # every ticker, ETFs included (add etf_limit: N to differ)
+  - max_gross_exposure_pct: {limit: 100}  # no leverage
+  - daily_loss_halt_pct: {limit: 2}
+  - weekly_loss_halt_pct: {limit: 5}
+  - max_orders_per_day: {limit: 25}
+  - long_only: {}
+  - no_margin: {}
+
+execution:
+  broker: sim
+  slippage: {name: fixed_bps, params: {bps: 5}}
+  commission: zero               # Alpaca stock/ETF commissions are $0
+  allow_short: false
+  allow_margin: false
+  allow_options: false
+
+backtest:
+  initial_cash: 100000
+  in_sample:  {start: 2000-01-01, end: 2014-12-31}
+  validation: {start: 2015-01-01, end: 2020-12-31}
+  lockbox:    {start: 2021-01-01, end: 2099-12-31}   # opened once, by the validation engine
+  benchmarks: [buy_and_hold, sixty_forty]
+  output_dir: reports
+
+schedule:
+  run_at: "16:15"                # America/New_York, after the close
+
+alerts:
+  notifiers: [console, discord]
+  events: [fill, error, risk_halt, kill_switch]
+
+storage:
+  url: sqlite:///data/tradeplat.db   # Postgres later: postgresql+psycopg://user@host/db

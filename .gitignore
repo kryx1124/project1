@@ -5,9 +5,9 @@
 config/live.yaml
 
 # runtime data
-data/
-logs/
-reports/
+/data/
+/logs/
+/reports/
 *.db
 *.sqlite
 
