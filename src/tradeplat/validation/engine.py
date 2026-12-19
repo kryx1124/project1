@@ -149,7 +149,7 @@ def to_json(sc: Scorecard) -> dict[str, Any]:
 
 def write_scorecard(sc: Scorecard, out_dir: Path) -> Path:
     (out_dir / "scorecard.json").write_text(json.dumps(to_json(sc), indent=2, default=_json_default))
-    icon = {"PASS": "✅", "FAIL": "❌", "SKIP": "⏭️", "INFO": "ℹ️", "PENDING": "⏳"}
+    icon: dict[str, str] = {}  # plain text (see _write_summary)
     md = [
         f"# Scorecard: {sc.title} (`{sc.strategy}`)",
         "",
@@ -162,14 +162,14 @@ def write_scorecard(sc: Scorecard, out_dir: Path) -> Path:
         "|---|---|---|---|",
     ]
     for i, s in enumerate(sc.steps, 1):
-        md.append(f"| {i} | {s.title} | {icon.get(s.status, '')} {s.status} | {s.reason} |")
+        md.append(f"| {i} | {s.title} | {icon.get(s.status, '')}{s.status} | {s.reason} |")
     md.append("")
     if sc.lockbox:
         m = sc.lockbox.get("metrics", {})
         md += [
             "## Lockbox",
             "",
-            f"Opened {sc.lockbox['opened_at'][:10]} for {sc.lockbox['start']} → {sc.lockbox['end']}: "
+            f"Opened {sc.lockbox['opened_at'][:10]} for {sc.lockbox['start']} to {sc.lockbox['end']}: "
             f"Sharpe {m.get('sharpe', 0):.2f}, CAGR {m.get('cagr', 0):.2%}, "
             f"max drawdown {m.get('max_drawdown', 0):.2%}, "
             f"{int(m.get('trades', 0))} trades.",
@@ -199,7 +199,8 @@ def _write_summary(root: Path) -> None:
         for s in d["steps"]:
             if s["step"] not in steps:
                 steps.append(s["step"])
-    short = {"PASS": "✅", "FAIL": "❌", "SKIP": "–", "INFO": "ℹ️", "PENDING": "⏳"}
+    # Plain words, not emoji: Windows PowerShell's Get-Content mangles UTF-8 symbols.
+    short = {"PASS": "pass", "FAIL": "FAIL", "SKIP": "-", "INFO": "info", "PENDING": "pending"}
     lines = [
         "# Strategy scorecards",
         "",
